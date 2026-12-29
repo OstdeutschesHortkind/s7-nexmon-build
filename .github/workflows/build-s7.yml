@@ -1,0 +1,56 @@
+name: Build S7 BCM4359 Nexmon
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Pakete installieren
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y git gawk qpdf flex bison make unzip curl \
+            libc6:i386 libncurses5:i386 libstdc++6:i386
+
+      - name: Android NDK r11c laden
+        run: |
+          curl -sSLO https://dl.google.com/android/repository/android-ndk-r11c-linux-x86_64.zip
+          unzip -q android-ndk-r11c-linux-x86_64.zip -d "$HOME"
+          echo "NDK_ROOT=$HOME/android-ndk-r11c" >> "$GITHUB_ENV"
+
+      - name: Nexmon klonen (Commit fe7c748)
+        run: |
+          git clone https://github.com/seemoo-lab/nexmon.git
+          cd nexmon
+          git checkout fe7c7481dc15dac1e4fee69576e961982cb0064b || true
+
+      - name: Firmware und nexutil bauen
+        shell: bash
+        run: |
+          set -e
+          cd nexmon
+          source setup_env.sh
+          make
+
+          PATCH_DIR="patches/bcm43596a0/9.96.4_sta_c0/nexmon"
+          [ -d "$PATCH_DIR" ] || PATCH_DIR="patches/bcm43596a0/9_96_4_sta_c0/nexmon"
+          test -d "$PATCH_DIR"
+
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          (cd "$PATCH_DIR" && make && cp fw_bcmdhd.bin "$GITHUB_WORKSPACE/out/fw_bcmdhd.bin")
+
+          (cd utilities/nexutil && make || true)
+          NEXBIN="$(find utilities/nexutil -type f -name nexutil | head -n 1)"
+          if [ -n "$NEXBIN" ]; then
+            cp "$NEXBIN" "$GITHUB_WORKSPACE/out/nexutil"
+          fi
+
+          ls -lh "$GITHUB_WORKSPACE/out"
+
+      - name: Build-Ergebnis hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: s7-nexmon-payload
+          path: out/

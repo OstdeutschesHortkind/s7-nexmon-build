@@ -11,7 +11,8 @@ jobs:
         run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y git gawk qpdf flex bison make unzip curl \
+          sudo apt-get install -y git gawk qpdf flex bison libfl-dev make unzip curl \
+            build-essential vim-common libgmp-dev libmpfr-dev libmpc-dev texinfo zlib1g-dev \
             libc6:i386 libncurses5:i386 libstdc++6:i386
 
       - name: Android NDK r11c laden
@@ -31,6 +32,9 @@ jobs:
         run: |
           set -e
           cd nexmon
+          for mf in buildtools/b43/assembler/Makefile buildtools/b43new/assembler/Makefile; do
+            [ -f "$mf" ] && sed -i 's/-ll\b/-lfl/g' "$mf"
+          done
           source setup_env.sh
           make
 
